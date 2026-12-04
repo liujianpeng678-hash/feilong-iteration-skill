@@ -125,7 +125,9 @@ def read_records(runs_dir, mode="auto", include_title_regex=None, exclude_title_
         exclude = re.compile(exclude_title_regex) if exclude_title_regex is not None else None
     except re.error as exc:
         raise ValueError(f"标题正则表达式无效：{exc}") from exc
-    event_paths = sorted(runs_dir.rglob("*.jsonl")) if mode != "run-summaries" else []
+    event_paths = sorted(
+        path for path in runs_dir.rglob("*.jsonl") if path.name.lower() != "ledger.jsonl"
+    ) if mode != "run-summaries" else []
     records = {}
     if mode == "run-summaries" or (mode == "auto" and not event_paths):
         sources = ((str(path), path.read_text(encoding="utf-8-sig")) for path in sorted(runs_dir.rglob("*.json")))

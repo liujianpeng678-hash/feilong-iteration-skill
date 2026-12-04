@@ -2,11 +2,17 @@
   "skill": "workflow-iteration",
   "version": "v1.0",
   "cases": [
-    {"id":"c1","name":"目录归并","passed":true,"score":88.5,"duration_sec":12.4,"notes":"保留现有分组"},
-    {"id":"c2","name":"链接保留","passed":true,"score":86,"duration_sec":14,"notes":"保留引用目标"},
-    {"id":"c3","name":"入口迁移","passed":true,"score":90,"duration_sec":18,"notes":"沿用参数名称"},
-    {"id":"c4","name":"输入兼容","passed":true,"score":91,"duration_sec":16,"notes":"接受旧格式"},
-    {"id":"c5","name":"失败回执","passed":true,"score":84.5,"duration_sec":20,"notes":"保留错误上下文"},
-    {"id":"c6","name":"重复执行","passed":true,"score":88,"duration_sec":22,"notes":"输出与首次一致"}
+    {"id":"c1","name":"目录归并","passed":true,"score":88.5,"duration_sec":12.4,"notes":"保留现有分组",
+      "runs":[{"passed":true,"score":89,"duration_sec":12.4},{"passed":true,"score":87.5,"duration_sec":13.1},{"passed":true,"score":88.5,"duration_sec":12.1}]},
+    {"id":"c2","name":"链接保留","passed":true,"score":86,"duration_sec":14,"notes":"保留引用目标",
+      "runs":[{"passed":true,"score":85,"duration_sec":14.7},{"passed":true,"score":86,"duration_sec":13.8},{"passed":true,"score":87.5,"duration_sec":14}]},
+    {"id":"c3","name":"入口迁移","passed":true,"score":90,"duration_sec":18,"notes":"沿用参数名称",
+      "runs":[{"passed":true,"score":90,"duration_sec":17.4},{"passed":true,"score":91,"duration_sec":18.9},{"passed":true,"score":89.5,"duration_sec":18}]},
+    {"id":"c4","name":"输入兼容","passed":true,"score":91,"duration_sec":16,"notes":"接受旧格式",
+      "runs":[{"passed":true,"score":90,"duration_sec":16},{"passed":true,"score":92,"duration_sec":15.4},{"passed":true,"score":91,"duration_sec":16.8}]},
+    {"id":"c5","name":"失败回执","passed":true,"score":84.5,"duration_sec":20,"notes":"保留错误上下文",
+      "runs":[{"passed":true,"score":85,"duration_sec":20.9},{"passed":true,"score":84.5,"duration_sec":19.6},{"passed":true,"score":82.5,"duration_sec":20}]},
+    {"id":"c6","name":"重复执行","passed":true,"score":88,"duration_sec":22,"notes":"输出与首次一致",
+      "runs":[{"passed":true,"score":88,"duration_sec":22},{"passed":true,"score":87,"duration_sec":22.6},{"passed":true,"score":89,"duration_sec":21.5}]}
   ]
 }

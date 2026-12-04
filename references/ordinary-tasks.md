@@ -2,9 +2,34 @@
 
 ## 开工与触发
 
-查当前 Skill、最近同类任务及其原始证据。按任务目标、输入类型和验收口径判断是否同类。记录上次可复用的做法，以及这次必须重新核实的条件。只计入完整交付的同类任务。将返工或用户纠正按可验证的共同根因归组，同一事件只计一次。
+查当前 Skill、最近同类任务及其原始证据。记录上次可复用的做法，以及这次必须重新核实的条件。每次完整交付或收到用户纠正时追加对应事件并检查阈值。同类完整任务满 3 次或同因纠正满 2 次就复盘。已证实的错误当次修正，每次复盘处理一个主要瓶颈。
 
-新建 Skill 当次做首轮自检。自上一次复盘起，同类完整任务满 3 次，或同因返工或用户纠正满 2 次，就复盘并留下可追溯的样本清单。已经证实的错误当次修正。一次复盘处理一个主要瓶颈，其他观察留待后续证据。
+## 持久化触发账本
+
+`.feilong/ledger.jsonl` 使用 UTF-8，每行一个 JSON 对象，跨会话追加写入。原始证据保存在其原有位置，账本只记录可定位的引用。
+
+| 字段 | 定义 |
+| --- | --- |
+| `event_type` | `delivery` 表示完整交付，`correction` 表示纠正或可核实的返工，`review` 表示对指定分组完成复盘。 |
+| `skill` | Skill 的稳定名称。 |
+| `task_key` | 由任务目标、输入类型和验收口径共同确定的稳定分组键。 |
+| `cause_key` | 已有证据支持的共同根因键。尚未查实根因时留空。 |
+| `summary` | 交付结果、纠正内容或复盘结论的简述。 |
+| `timestamp` | 事件发生时间，使用含时区的 ISO 8601 格式。 |
+| `evidence` | 可复核的回执、原始反馈或复盘结果引用。 |
+
+`check` 按 `skill` 检查，自对应分组上一次 `review` 后开始累计。交付事件按 `task_key` 分组，纠正事件按非空 `cause_key` 分组。不同任务可因同一根因进入同一纠正分组。同一事件只计一次，跨会话重试沿用原证据引用。复盘结束后用 `mark-reviewed` 为已处理的分组追加 `review`，未处理分组继续累计。
+
+以下是账本 CLI 接口示例，需配套脚本与样例账本就绪后运行。省略 `--ledger` 时使用默认账本。
+
+```sh
+python scripts/ledger.py record --event-type delivery --skill doc-migrator --task-key markdown-import --summary "Completed Markdown import" --evidence runs/import-003/receipt.json
+python scripts/ledger.py record --event-type correction --skill doc-migrator --task-key markdown-import --cause-key heading-normalization --summary "Corrected heading normalization" --evidence runs/import-003/correction.json
+python scripts/ledger.py check --skill doc-migrator
+python scripts/ledger.py check --ledger examples/sample-runs/ledger.jsonl --skill doc-migrator
+python scripts/ledger.py mark-reviewed --skill doc-migrator --task-key markdown-import --summary "Reviewed import deliveries" --evidence runs/review-001/receipt.json
+python scripts/ledger.py mark-reviewed --skill doc-migrator --cause-key heading-normalization --summary "Reviewed heading corrections" --evidence runs/review-001/receipt.json
+```
 
 ## 从失败全链路归因
 

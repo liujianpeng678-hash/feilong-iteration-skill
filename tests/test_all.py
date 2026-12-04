@@ -19,6 +19,7 @@ EVENTS = SAMPLES / "batch_events.jsonl"
 BASELINE = SAMPLES / "eval_baseline.json"
 CANDIDATE = SAMPLES / "eval_candidate.json"
 EVIDENCE = SAMPLES / "verify_receipt.json"
+LEDGER = SAMPLES / "ledger.jsonl"
 CONFIG = EXAMPLES / "sentinel_config.example.json"
 
 
@@ -163,7 +164,7 @@ class WorkflowCliTests(unittest.TestCase):
     def test_ab_approves_examples_and_writes_report(self):
         target = self.scratch / "ab.json"
         report = json.loads(self.cli("eval_ab.py", "--baseline", BASELINE, "--candidate", CANDIDATE,
-                                     "--out", target, "--json"))
+                                     "--min-trials", 3, "--out", target, "--json"))
         self.assertEqual(report, self.read_json(target))
         self.assertEqual(report["verdict"], "APPROVE_HOTSWAP")
         self.assertEqual(report["case_count"], 6)
@@ -174,16 +175,126 @@ class WorkflowCliTests(unittest.TestCase):
                                             "--json"))["verdict"], "NO_SIGNIFICANT_GAIN")
 
     def test_ab_rejects_pass_and_score_regressions_by_id(self):
+        baseline = self.read_json(BASELINE)
         candidate = self.read_json(CANDIDATE)
+        for sample in baseline["cases"] + candidate["cases"]:
+            sample.pop("runs")
         candidate["cases"][0]["passed"] = False
         candidate["cases"][1]["score"] = 80
         candidate["cases"].reverse()
-        path = self.write_json(self.scratch / "candidate.json", candidate)
-        report = json.loads(self.cli("eval_ab.py", "--baseline", BASELINE, "--candidate", path,
-                                     "--min-pass-rate", 0.8, "--json", code=2))
+        before = self.write_json(self.scratch / "baseline.json", baseline)
+        after = self.write_json(self.scratch / "candidate.json", candidate)
+        report = json.loads(self.cli("eval_ab.py", "--baseline", before, "--candidate", after,
+                                     "--min-pass-rate", 0.8, "--max-regression", 0.0, "--json", code=2))
         self.assertEqual(report["verdict"], "REJECT_REGRESSION")
         self.assertEqual([(case["id"], case["regression_reasons"]) for case in report["regressed_cases"]],
                          [("c1", ["pass_to_fail"]), ("c2", ["score_drop"])])
+
+    def test_ab_uses_run_medians_and_rejects_insufficient_trials(self):
+        baseline = {"skill": "doc-migrator", "version": "1", "cases": [
+            {"id": "c1", "name": "段落跳转", "passed": False, "score": 1, "duration_sec": 1, "runs": [
+                {"passed": True, "score": 90, "duration_sec": 12},
+                {"passed": True, "score": 85, "duration_sec": 14},
+                {"passed": True, "score": 91, "duration_sec": 9},
+            ]},
+        ]}
+        before = self.write_json(self.scratch / "baseline.json", baseline)
+        candidate = {"skill": "doc-migrator", "version": "2", "cases": [
+            {"id": "c1", "name": "段落跳转", "runs": baseline["cases"][0]["runs"][:2]},
+        ]}
+        after = self.write_json(self.scratch / "candidate.json", candidate)
+        report = json.loads(self.cli("eval_ab.py", "--baseline", before, "--candidate", after,
+                                     "--min-trials", 3, "--max-regression", 3, "--json", code=2))
+        sample = report["cases"][0]
+        self.assertEqual(sample["regression_reasons"], ["insufficient_trials"])
+        self.assertEqual((sample["baseline"]["trials"], sample["baseline"]["case_pass_rate"]), (3, 1))
+        self.assertTrue(sample["baseline"]["passed"])
+        self.assertEqual((sample["baseline"]["score"], sample["baseline"]["score_spread"],
+                          sample["baseline"]["duration_sec"]), (90, 6, 12))
+        self.assertEqual((sample["candidate"]["trials"], sample["candidate"]["score"],
+                          sample["candidate"]["duration_sec"]), (2, 87.5, 13))
+        self.assertEqual(report["noise_warnings"], [])
+
+    def test_ab_noise_tolerance_and_minimum_score_gain(self):
+        candidate = self.read_json(CANDIDATE)
+        for run in candidate["cases"][0]["runs"]:
+            run["score"] -= 6
+        after = self.write_json(self.scratch / "candidate.json", candidate)
+        args = ("--baseline", BASELINE, "--candidate", after, "--min-trials", 3, "--json")
+        report = json.loads(self.cli("eval_ab.py", *args, "--max-regression", 2.0))
+        self.assertEqual(report["verdict"], "APPROVE_HOTSWAP")
+        self.assertEqual(report["noise_warnings"][0]["id"], "c1")
+        self.assertEqual(report["noise_warnings"][0]["score_delta"], -2)
+        self.assertEqual(json.loads(self.cli("eval_ab.py", *args, "--max-regression", 2.0,
+                                            "--min-score-gain", 4.1))["verdict"], "NO_SIGNIFICANT_GAIN")
+        strict = json.loads(self.cli("eval_ab.py", *args, "--max-regression", 0.0, code=2))
+        self.assertEqual(strict["regressed_cases"][0]["regression_reasons"], ["score_drop"])
+
+    def test_ab_rejects_score_and_case_pass_rate_drops(self):
+        candidate = self.read_json(CANDIDATE)
+        for run in candidate["cases"][0]["runs"]:
+            run["score"] -= 7
+        candidate["cases"][1]["runs"][0]["passed"] = False
+        after = self.write_json(self.scratch / "candidate.json", candidate)
+        report = json.loads(self.cli("eval_ab.py", "--baseline", BASELINE, "--candidate", after,
+                                     "--min-trials", 3, "--min-case-pass-rate", 0.66,
+                                     "--max-regression", 2.0, "--json", code=2))
+        self.assertEqual(report["verdict"], "REJECT_REGRESSION")
+        self.assertEqual(report["candidate"]["pass_rate"], 1)
+        self.assertEqual([(case["id"], case["regression_reasons"]) for case in report["regressed_cases"]],
+                         [("c1", ["score_drop"]), ("c2", ["case_pass_rate_drop"])])
+        self.assertAlmostEqual(report["cases"][1]["candidate"]["case_pass_rate"], 2 / 3)
+
+    def test_ledger_records_and_resets_only_the_reviewed_skill(self):
+        path = self.scratch / "logs" / "ledger.jsonl"
+        args = ("--ledger", path, "--skill", "doc-migrator")
+        timestamp = "2026-01-05T09:00:00Z"
+        records = []
+        for event, key_arg, key, count in (
+            ("delivery", "--task-key", "markdown-link-migration", 3),
+            ("correction", "--cause-key", "broken-relative-anchor", 2),
+        ):
+            for index in range(count):
+                records.append(json.loads(self.cli("ledger.py", "record", *args, "--event", event,
+                                                   key_arg, key, "--summary", f"{event} {index}",
+                                                   "--evidence", f"run-{index}", "--timestamp", timestamp)))
+        self.assertEqual([json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()], records)
+        self.assertEqual(records[0]["timestamp"], timestamp)
+        self.assertEqual(records[0]["evidence"], "run-0")
+        self.assertEqual(records[0]["task_key"], "markdown-link-migration")
+        self.assertEqual(records[-1]["cause_key"], "broken-relative-anchor")
+
+        self.cli("ledger.py", "mark-reviewed", "--ledger", path, "--skill", "link-checker",
+                 "--summary", "完成复盘", "--outcome", "no_change")
+        report = json.loads(self.cli("ledger.py", "check", *args, "--json"))
+        self.assertTrue(report["triggered"])
+        self.assertEqual([(item["type"], item["key"], item["count"], item["threshold"], item["latest_summary"])
+                          for item in report["triggers"]],
+                         [("delivery_threshold", "markdown-link-migration", 3, 3, "delivery 2"),
+                          ("correction_threshold", "broken-relative-anchor", 2, 2, "correction 1")])
+        self.assertEqual(json.loads(self.cli("ledger.py", "check", *args, "--json",
+                                            "--exit-on-trigger", code=2)), report)
+        review = json.loads(self.cli("ledger.py", "mark-reviewed", *args, "--summary", "完成复盘",
+                                     "--outcome", "improved"))
+        self.assertEqual((review["event"], review["outcome"]), ("review", "improved"))
+        self.assertIn("+00:00", review["timestamp"])
+        event = json.loads(self.cli("ledger.py", "record", *args, "--event", "delivery",
+                                    "--summary", "复盘后迁移", "--evidence", "run-next",
+                                    "--timestamp", timestamp))
+        self.assertEqual(event["task_key"], "doc-migrator")
+        self.assertFalse(json.loads(self.cli("ledger.py", "check", *args, "--json",
+                                             "--exit-on-trigger"))["triggered"])
+        report = json.loads(self.cli("ledger.py", "check", *args, "--json", "--delivery-threshold", 1))
+        self.assertEqual([item["key"] for item in report["triggers"]], ["doc-migrator"])
+
+    def test_ledger_examples_trigger_both_thresholds(self):
+        args = ("--ledger", LEDGER, "--skill", "doc-migrator")
+        report = json.loads(self.cli("ledger.py", "check", *args, "--json"))
+        self.assertEqual({item["type"] for item in report["triggers"]},
+                         {"delivery_threshold", "correction_threshold"})
+        human = self.cli("ledger.py", "check", *args)
+        self.assertIn("同类交付", human)
+        self.assertIn("同因纠正", human)
 
     def test_preflight_accepts_examples_and_blocks_unsupported_claims(self):
         report = json.loads(self.cli("preflight_verify.py", "--evidence", EVIDENCE, "--strict"))

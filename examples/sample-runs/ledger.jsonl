@@ -1,0 +1,6 @@
+{"event":"review","outcome":"no_change","skill":"doc-migrator","summary":"复盘现有文档迁移流程","timestamp":"2026-01-04T09:00:00+00:00"}
+{"event":"delivery","evidence":"migration-run-01","skill":"doc-migrator","summary":"迁移安装指南中的相对链接","task_key":"markdown-link-migration","timestamp":"2026-01-05T09:00:00+00:00"}
+{"cause_key":"broken-relative-anchor","event":"correction","evidence":"link-check-01","skill":"doc-migrator","summary":"恢复多级目录跳转中的段落锚点","timestamp":"2026-01-05T10:30:00+00:00"}
+{"event":"delivery","evidence":"migration-run-02","skill":"doc-migrator","summary":"迁移配置参考页中的交叉引用","task_key":"markdown-link-migration","timestamp":"2026-01-06T09:15:00+00:00"}
+{"cause_key":"broken-relative-anchor","event":"correction","evidence":"link-check-02","skill":"doc-migrator","summary":"修正移动后的跨页段落链接","timestamp":"2026-01-06T10:05:00+00:00"}
+{"event":"delivery","evidence":"migration-run-03","skill":"doc-migrator","summary":"迁移故障排查页并核对段落链接","task_key":"markdown-link-migration","timestamp":"2026-01-07T09:20:00+00:00"}
