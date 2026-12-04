@@ -1,0 +1,12 @@
+{
+  "claimed_status": "verified_improved",
+  "checks": [
+    {"name": "基线样本回执", "exit_code": 0, "executed": true, "artifact_path": "eval_baseline.json"},
+    {"name": "候选样本回执", "exit_code": 0, "executed": true, "artifact_path": "eval_candidate.json"},
+    {"name": "自然批回执", "exit_code": 0, "executed": true, "artifact_path": "batch_events.jsonl"}
+  ],
+  "metrics": {
+    "before": {"pass_rate": 1.0, "mean_score": 88.0, "median_duration_sec": 17.0},
+    "after": {"pass_rate": 1.0, "mean_score": 93.0, "median_duration_sec": 12.5}
+  }
+}

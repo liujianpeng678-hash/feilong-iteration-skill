@@ -1,0 +1,4 @@
+interface:
+  display_name: "Feilong Iteration Skill"
+  short_description: "Improve skills with A/B checks and live batch handoffs"
+  default_prompt: "Use $feilong-iteration-skill to review this workflow and verify one measurable improvement."

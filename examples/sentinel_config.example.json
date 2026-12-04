@@ -1,0 +1,7 @@
+{
+  "max_duration_sec": 180,
+  "max_skips": 1,
+  "max_commands": 8,
+  "max_streak": 5,
+  "ignore_terms": ["计划内演练"]
+}
